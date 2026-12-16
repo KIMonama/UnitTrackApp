@@ -14,6 +14,8 @@ export const ALLOWED_UNITS = [
   "General",
 ];
 
+export const ALLOWED_REPORT_TYPES = ["maintenance", "suggestion"];
+
 export const ALLOWED_CATEGORIES = [
   "Plumbing",
   "Electrical",
@@ -29,6 +31,12 @@ export const ALLOWED_STATUSES = ["Pending", "In Progress", "Resolved"];
 
 const reportSchema = new mongoose.Schema({
   reportId: { type: String, required: true, unique: true },
+  reportType: {
+    type: String,
+    required: true,
+    enum: ALLOWED_REPORT_TYPES,
+    default: "maintenance",
+  },
   unit: {
     type: String,
     required: true,
@@ -37,11 +45,11 @@ const reportSchema = new mongoose.Schema({
   category: {
     type: String,
     required: true,
-    enum: ALLOWED_CATEGORIES,
+    enum: [...ALLOWED_CATEGORIES, "Suggestion"],
+    default: "Other",
   },
   urgency: {
     type: String,
-    required: true,
     enum: ALLOWED_URGENCIES,
     default: "Low",
   },

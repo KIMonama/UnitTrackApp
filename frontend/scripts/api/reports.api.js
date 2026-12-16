@@ -44,8 +44,13 @@ export const fetchTenantReports = async () => {
   });
 };
 
-export const fetchAdminReports = async ({ unit = "All", status = "All" } = {}) => {
+export const fetchAdminReports = async ({
+  unit = "All",
+  status = "All",
+  type = "all",
+} = {}) => {
   const params = new URLSearchParams();
+  if (type && type !== "all") params.set("type", type);
   if (unit && unit !== "All") params.set("unit", unit);
   if (status && status !== "All") params.set("status", status);
   const query = params.toString() ? `?${params.toString()}` : "";

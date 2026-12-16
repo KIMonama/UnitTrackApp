@@ -59,6 +59,13 @@ export const initAdminDashboard = () => {
   const healthPending = document.getElementById("healthPending");
   const healthInProgress = document.getElementById("healthInProgress");
   const healthResolved = document.getElementById("healthResolved");
+  const kpiLabelTotal = document.getElementById("kpiLabelTotal");
+  const kpiLabelPending = document.getElementById("kpiLabelPending");
+
+  const tabMaintenanceBtn = document.getElementById("tabMaintenanceBtn");
+  const tabSuggestionsBtn = document.getElementById("tabSuggestionsBtn");
+  const maintenanceTabCount = document.getElementById("maintenanceTabCount");
+  const suggestionsTabCount = document.getElementById("suggestionsTabCount");
 
   const unitFilterSelect = document.getElementById("unitFilterSelect");
   const statusFilterSelect = document.getElementById("statusFilterSelect");
@@ -84,9 +91,32 @@ export const initAdminDashboard = () => {
   const generatePrintBtn = document.getElementById("finalGenerateBtn");
   const reportMonthSelect = document.getElementById("reportMonthSelect");
 
+  let activeReportType = "maintenance";
   let currentReports = [];
   let activeDetailReport = null;
   let pendingDeleteId = null;
+
+  const updateTypeTabsUI = () => {
+    const isSuggestions = activeReportType === "suggestion";
+    if (tabMaintenanceBtn) {
+      tabMaintenanceBtn.classList.toggle("active", !isSuggestions);
+      tabMaintenanceBtn.setAttribute("aria-selected", String(!isSuggestions));
+    }
+    if (tabSuggestionsBtn) {
+      tabSuggestionsBtn.classList.toggle("active", isSuggestions);
+      tabSuggestionsBtn.setAttribute("aria-selected", String(isSuggestions));
+    }
+    if (kpiLabelTotal) {
+      kpiLabelTotal.textContent = isSuggestions
+        ? "Total Suggestions"
+        : "Total Reports";
+    }
+    if (kpiLabelPending) {
+      kpiLabelPending.textContent = isSuggestions
+        ? "Pending Review"
+        : "Pending";
+    }
+  };
 
   const showBannerError = (msg) => {
     if (!adminAlert || !adminAlertText) return;
@@ -99,7 +129,7 @@ export const initAdminDashboard = () => {
     }
   };
 
-  const updateSummaryCards = (summary) => {
+  const updateSummaryCards = (summary, typeCounts) => {
     if (healthTotal) healthTotal.textContent = String(summary?.total ?? 0);
     if (healthPending)
       healthPending.textContent = String(summary?.pending ?? 0);
@@ -107,10 +137,17 @@ export const initAdminDashboard = () => {
       healthInProgress.textContent = String(summary?.inProgress ?? 0);
     if (healthResolved)
       healthResolved.textContent = String(summary?.resolved ?? 0);
+    if (maintenanceTabCount && typeCounts) {
+      maintenanceTabCount.textContent = String(typeCounts.maintenance ?? 0);
+    }
+    if (suggestionsTabCount && typeCounts) {
+      suggestionsTabCount.textContent = String(typeCounts.suggestion ?? 0);
+    }
   };
 
   const openTicketDetail = (report) => {
     activeDetailReport = report;
+    const isSuggestion = report.reportType === "suggestion";
     const setText = (id, val) => {
       const el = document.getElementById(id);
       if (el) el.textContent = val;
@@ -123,13 +160,19 @@ export const initAdminDashboard = () => {
         ? new Date(report.dateSubmitted).toLocaleString()
         : ""
     );
-    setText("modalCategory", report.category);
+    setText(
+      "modalCategory",
+      isSuggestion ? "Tenant Suggestion" : report.category
+    );
     setText("modalDescription", report.description);
 
     const urgEl = document.getElementById("modalUrgency");
     if (urgEl) {
-      urgEl.className = getUrgencyClass(report.urgency);
-      urgEl.textContent = report.urgency;
+      urgEl.classList.toggle("d-none", isSuggestion);
+      if (!isSuggestion) {
+        urgEl.className = getUrgencyClass(report.urgency);
+        urgEl.textContent = report.urgency;
+      }
     }
 
     const statusEl = document.getElementById("modalStatus");
@@ -166,10 +209,16 @@ export const initAdminDashboard = () => {
       const emptyCard = document.createElement("div");
       emptyCard.className = "ut-card p-5 text-center text-muted";
       const icon = document.createElement("i");
-      icon.className = "bi bi-inbox fs-2 d-block mb-2 text-primary opacity-50";
+      icon.className =
+        activeReportType === "suggestion"
+          ? "bi bi-lightbulb fs-2 d-block mb-2 text-primary opacity-50"
+          : "bi bi-inbox fs-2 d-block mb-2 text-primary opacity-50";
       const text = document.createElement("p");
       text.className = "mb-0 small";
-      text.textContent = "No maintenance tickets match the current filters.";
+      text.textContent =
+        activeReportType === "suggestion"
+          ? "No tenant suggestions match the current filters."
+          : "No maintenance requests match the current filters.";
       emptyCard.append(icon, text);
       ticketsContainer.appendChild(emptyCard);
       return;
@@ -179,6 +228,7 @@ export const initAdminDashboard = () => {
     list.className = "d-flex flex-column gap-3";
 
     reports.forEach((report) => {
+      const isSuggestion = report.reportType === "suggestion";
       const card = document.createElement("div");
       card.className = "ut-ticket-card p-3 p-md-4";
 
@@ -194,18 +244,24 @@ export const initAdminDashboard = () => {
       unitBadge.textContent = report.unit;
 
       const catWrap = document.createElement("span");
-      catWrap.className = "small fw-bold text-dark d-inline-flex align-items-center gap-1";
+      catWrap.className =
+        "small fw-bold text-dark d-inline-flex align-items-center gap-1";
       const catIcon = document.createElement("i");
-      catIcon.className = `bi ${getCategoryIconClass(report.category)}`;
+      catIcon.className = isSuggestion
+        ? "bi bi-lightbulb text-primary"
+        : `bi ${getCategoryIconClass(report.category)}`;
       const catText = document.createElement("span");
-      catText.textContent = report.category;
+      catText.textContent = isSuggestion ? "Suggestion" : report.category;
       catWrap.append(catIcon, catText);
 
-      const urgencyBadge = document.createElement("span");
-      urgencyBadge.className = getUrgencyClass(report.urgency);
-      urgencyBadge.textContent = report.urgency;
+      leftBadges.append(unitBadge, catWrap);
 
-      leftBadges.append(unitBadge, catWrap, urgencyBadge);
+      if (!isSuggestion) {
+        const urgencyBadge = document.createElement("span");
+        urgencyBadge.className = getUrgencyClass(report.urgency);
+        urgencyBadge.textContent = report.urgency;
+        leftBadges.appendChild(urgencyBadge);
+      }
 
       const rightMeta = document.createElement("div");
       rightMeta.className = "d-flex align-items-center gap-2";
@@ -331,14 +387,36 @@ export const initAdminDashboard = () => {
     const status = statusFilterSelect ? statusFilterSelect.value : "All";
 
     try {
-      const data = await fetchAdminReports({ unit, status });
+      const data = await fetchAdminReports({
+        unit,
+        status,
+        type: activeReportType,
+      });
       currentReports = Array.isArray(data.reports) ? data.reports : [];
-      updateSummaryCards(data.summary);
+      updateSummaryCards(data.summary, data.typeCounts);
       renderTickets(currentReports);
     } catch (err) {
       showBannerError(err.message || "Failed to load tickets.");
     }
   };
+
+  if (tabMaintenanceBtn) {
+    tabMaintenanceBtn.addEventListener("click", () => {
+      if (activeReportType === "maintenance") return;
+      activeReportType = "maintenance";
+      updateTypeTabsUI();
+      loadDashboardData();
+    });
+  }
+
+  if (tabSuggestionsBtn) {
+    tabSuggestionsBtn.addEventListener("click", () => {
+      if (activeReportType === "suggestion") return;
+      activeReportType = "suggestion";
+      updateTypeTabsUI();
+      loadDashboardData();
+    });
+  }
 
   if (unitFilterSelect) {
     unitFilterSelect.addEventListener("change", loadDashboardData);
@@ -376,18 +454,29 @@ export const initAdminDashboard = () => {
   if (shareButton) {
     shareButton.addEventListener("click", async () => {
       if (!activeDetailReport) return;
-      const text = [
-        `UnitTrack Ticket: ${activeDetailReport.reportId}`,
-        `Unit: ${activeDetailReport.unit}`,
-        `Category: ${activeDetailReport.category}`,
-        `Urgency: ${activeDetailReport.urgency}`,
-        `Status: ${activeDetailReport.status}`,
-        `Details: ${activeDetailReport.description}`,
-      ].join("\n");
+      const isSuggestion = activeDetailReport.reportType === "suggestion";
+      const text = isSuggestion
+        ? [
+            `UnitTrack Suggestion: ${activeDetailReport.reportId}`,
+            `Unit: ${activeDetailReport.unit}`,
+            `Status: ${activeDetailReport.status}`,
+            `Suggestion: ${activeDetailReport.description}`,
+          ].join("\n")
+        : [
+            `UnitTrack Ticket: ${activeDetailReport.reportId}`,
+            `Unit: ${activeDetailReport.unit}`,
+            `Category: ${activeDetailReport.category}`,
+            `Urgency: ${activeDetailReport.urgency}`,
+            `Status: ${activeDetailReport.status}`,
+            `Details: ${activeDetailReport.description}`,
+          ].join("\n");
 
       if (navigator.share) {
         try {
-          await navigator.share({ title: "Maintenance Ticket", text });
+          await navigator.share({
+            title: isSuggestion ? "Tenant Suggestion" : "Maintenance Ticket",
+            text,
+          });
           return;
         } catch {
           // Fallback to clipboard
@@ -408,7 +497,11 @@ export const initAdminDashboard = () => {
   if (generatePrintBtn && reportMonthSelect) {
     generatePrintBtn.addEventListener("click", async () => {
       try {
-        const allData = await fetchAdminReports({ unit: "All", status: "All" });
+        const allData = await fetchAdminReports({
+          unit: "All",
+          status: "All",
+          type: activeReportType,
+        });
         const reports = Array.isArray(allData.reports) ? allData.reports : [];
         const selectedMonth = reportMonthSelect.value;
 
@@ -423,6 +516,14 @@ export const initAdminDashboard = () => {
                 );
                 return m === selectedMonth;
               });
+
+        const printSubtitleEl = document.getElementById("printReportSubtitle");
+        if (printSubtitleEl) {
+          printSubtitleEl.textContent =
+            activeReportType === "suggestion"
+              ? "Tenant Suggestions Summary"
+              : "Property Maintenance Summary";
+        }
 
         const printMonthEl = document.getElementById("printReportMonth");
         if (printMonthEl) {
@@ -464,7 +565,10 @@ export const initAdminDashboard = () => {
 
             const tdCat = document.createElement("td");
             tdCat.style.padding = "10px";
-            tdCat.textContent = `${item.category} (${item.urgency})`;
+            tdCat.textContent =
+              item.reportType === "suggestion"
+                ? "Suggestion"
+                : `${item.category} (${item.urgency})`;
 
             const tdDesc = document.createElement("td");
             tdDesc.style.padding = "10px";
@@ -514,5 +618,6 @@ export const initAdminDashboard = () => {
     });
   }
 
+  updateTypeTabsUI();
   loadDashboardData();
 };

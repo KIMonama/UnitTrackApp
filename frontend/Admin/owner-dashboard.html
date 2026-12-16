@@ -61,13 +61,45 @@
     <!-- Main Dashboard Container -->
     <main class="container px-3 py-3 py-md-5 flex-grow-1" style="max-width: 1080px">
       <div
-        class="d-flex flex-column flex-md-row align-items-md-end justify-content-between gap-2 mb-3 mb-md-4"
+        class="d-flex flex-column flex-md-row align-items-stretch align-items-md-center justify-content-between gap-3 mb-3 mb-md-4"
       >
         <div>
           <h1 class="h4 fs-md-3 fw-bold mb-1">Admin Monitoring Dashboard</h1>
           <p class="text-muted small mb-0">
-            Live maintenance reports across Units 1–10 and General property areas.
+            Manage maintenance requests and tenant suggestions across Units 1–10
+            and General spaces.
           </p>
+        </div>
+
+        <div
+          class="ut-segmented-control"
+          role="tablist"
+          aria-label="Submission type"
+        >
+          <button
+            type="button"
+            id="tabMaintenanceBtn"
+            class="ut-segment-btn active"
+            role="tab"
+            aria-selected="true"
+            data-report-type="maintenance"
+          >
+            <i class="bi bi-wrench-adjustable"></i>
+            <span>Maintenance</span>
+            <span id="maintenanceTabCount" class="ut-tab-count">0</span>
+          </button>
+          <button
+            type="button"
+            id="tabSuggestionsBtn"
+            class="ut-segment-btn"
+            role="tab"
+            aria-selected="false"
+            data-report-type="suggestion"
+          >
+            <i class="bi bi-lightbulb"></i>
+            <span>Suggestions</span>
+            <span id="suggestionsTabCount" class="ut-tab-count">0</span>
+          </button>
         </div>
       </div>
 
@@ -85,13 +117,13 @@
       <section aria-label="Property Health Overview" class="row g-2 g-md-3 mb-3 mb-md-4">
         <div class="col-6 col-md-3">
           <div class="ut-kpi-card h-100">
-            <div class="ut-kpi-label">Total Reports</div>
+            <div class="ut-kpi-label" id="kpiLabelTotal">Total Reports</div>
             <div class="ut-kpi-value text-dark" id="healthTotal">0</div>
           </div>
         </div>
         <div class="col-6 col-md-3">
           <div class="ut-kpi-card h-100">
-            <div class="ut-kpi-label">Pending</div>
+            <div class="ut-kpi-label" id="kpiLabelPending">Pending</div>
             <div class="ut-kpi-value text-warning" id="healthPending">0</div>
           </div>
         </div>
@@ -260,7 +292,7 @@
       <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
           <div class="modal-header border-bottom px-4 py-3">
-            <h5 class="modal-title fw-bold mb-0">Remove Resolved Ticket</h5>
+            <h5 class="modal-title fw-bold mb-0">Remove Resolved Item</h5>
             <button
               type="button"
               class="btn-close"
@@ -270,7 +302,7 @@
           </div>
           <div class="modal-body p-4">
             <p class="small text-secondary mb-0">
-              Are you sure you want to permanently remove resolved ticket
+              Are you sure you want to permanently remove resolved item
               <strong id="deleteTargetTicketId" class="ut-mono"></strong> from
               the database?
             </p>
@@ -289,7 +321,7 @@
                 id="confirmDeleteBtn"
                 class="btn btn-danger rounded-pill px-4 flex-fill flex-sm-grow-0"
               >
-                Remove Ticket
+                Remove
               </button>
             </div>
           </div>
@@ -375,7 +407,10 @@
             <h1 style="margin: 0; font-weight: 800">
               <span style="color: #0d6efd">UNIT</span>TRACK
             </h1>
-            <p style="margin: 4px 0 0 0; color: #64748b; font-size: 13px">
+            <p
+              id="printReportSubtitle"
+              style="margin: 4px 0 0 0; color: #64748b; font-size: 13px"
+            >
               Property Maintenance Summary
             </p>
           </div>

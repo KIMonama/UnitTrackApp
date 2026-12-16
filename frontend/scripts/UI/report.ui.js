@@ -58,6 +58,12 @@ export const initTenantReportView = () => {
     });
   }
 
+  const choiceSection = document.getElementById("tenantChoiceSection");
+  const chooseMaintenanceBtn = document.getElementById("chooseMaintenanceBtn");
+  const chooseSuggestionBtn = document.getElementById("chooseSuggestionBtn");
+  const backFromMaintenanceBtn = document.getElementById("backFromMaintenanceBtn");
+  const backFromSuggestionBtn = document.getElementById("backFromSuggestionBtn");
+
   const categoryButtons = document.querySelectorAll(".ut-category-pill");
   const categoryHiddenInput = document.getElementById("selectedCategory");
   const descriptionInput = document.getElementById("description");
@@ -68,7 +74,17 @@ export const initTenantReportView = () => {
   const removePhotoBtn = document.getElementById("removePhotoBtn");
   const reportForm = document.getElementById("reportForm");
   const formSection = document.getElementById("reportFormSection");
+
+  const suggestionSection = document.getElementById("suggestionFormSection");
+  const suggestionForm = document.getElementById("suggestionForm");
+  const suggestionInput = document.getElementById("suggestionInput");
+  const suggestionAlert = document.getElementById("suggestionAlert");
+  const suggestionAlertText = document.getElementById("suggestionAlertText");
+  const submitSuggestionBtn = document.getElementById("submitSuggestionBtn");
+
   const confirmationSection = document.getElementById("reportConfirmationSection");
+  const confirmTitle = document.getElementById("confirmTitle");
+  const confirmSubtitle = document.getElementById("confirmSubtitle");
   const confirmTicketId = document.getElementById("confirmTicketId");
   const confirmSummary = document.getElementById("confirmSummary");
   const submitAnotherBtn = document.getElementById("submitAnotherBtn");
@@ -92,6 +108,85 @@ export const initTenantReportView = () => {
       alertBox.classList.remove("d-none");
     }
   };
+
+  const showSuggestionError = (msg) => {
+    if (!suggestionAlert || !suggestionAlertText) return;
+    if (!msg) {
+      suggestionAlert.classList.add("d-none");
+      suggestionAlertText.textContent = "";
+    } else {
+      suggestionAlertText.textContent = msg;
+      suggestionAlert.classList.remove("d-none");
+    }
+  };
+
+  const resetForms = () => {
+    if (reportForm) reportForm.reset();
+    if (suggestionForm) suggestionForm.reset();
+    selectedCategory = "";
+    compressedPhotoData = null;
+    if (categoryHiddenInput) categoryHiddenInput.value = "";
+    categoryButtons.forEach((b) => {
+      b.classList.remove("active");
+      b.setAttribute("aria-pressed", "false");
+    });
+    const sug = document.getElementById("descriptionSuggestions");
+    if (sug) {
+      sug.innerHTML = "";
+      sug.classList.add("d-none");
+    }
+    if (photoPreviewBox) photoPreviewBox.classList.add("d-none");
+    if (photoPreviewImg) photoPreviewImg.src = "";
+    showError("");
+    showSuggestionError("");
+  };
+
+  const showView = (viewName) => {
+    if (choiceSection) {
+      choiceSection.classList.toggle("d-none", viewName !== "choice");
+    }
+    if (formSection) {
+      formSection.classList.toggle("d-none", viewName !== "maintenance");
+    }
+    if (suggestionSection) {
+      suggestionSection.classList.toggle("d-none", viewName !== "suggestion");
+    }
+    if (confirmationSection) {
+      confirmationSection.classList.toggle("d-none", viewName !== "confirmation");
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  if (chooseMaintenanceBtn) {
+    chooseMaintenanceBtn.addEventListener("click", () => {
+      showError("");
+      showView("maintenance");
+    });
+  }
+
+  if (chooseSuggestionBtn) {
+    chooseSuggestionBtn.addEventListener("click", () => {
+      showSuggestionError("");
+      showView("suggestion");
+      if (suggestionInput) {
+        setTimeout(() => suggestionInput.focus(), 120);
+      }
+    });
+  }
+
+  if (backFromMaintenanceBtn) {
+    backFromMaintenanceBtn.addEventListener("click", () => {
+      showError("");
+      showView("choice");
+    });
+  }
+
+  if (backFromSuggestionBtn) {
+    backFromSuggestionBtn.addEventListener("click", () => {
+      showSuggestionError("");
+      showView("choice");
+    });
+  }
 
   categoryButtons.forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -175,6 +270,7 @@ export const initTenantReportView = () => {
 
       try {
         const result = await createReport({
+          reportType: "maintenance",
           category: selectedCategory,
           urgency,
           description,
@@ -182,6 +278,11 @@ export const initTenantReportView = () => {
         });
 
         lastSubmittedReport = result.report;
+        if (confirmTitle) confirmTitle.textContent = "Maintenance Report Submitted";
+        if (confirmSubtitle) {
+          confirmSubtitle.textContent =
+            "Your maintenance ticket has been saved and is now visible to the property owner.";
+        }
         if (confirmTicketId) {
           confirmTicketId.textContent = result.report?.reportId || "Saved";
         }
@@ -189,9 +290,7 @@ export const initTenantReportView = () => {
           confirmSummary.textContent = `${user.unit} • ${selectedCategory} (${urgency})`;
         }
 
-        if (formSection) formSection.classList.add("d-none");
-        if (confirmationSection) confirmationSection.classList.remove("d-none");
-        window.scrollTo({ top: 0, behavior: "smooth" });
+        showView("confirmation");
       } catch (err) {
         showError(err.message || "Failed to submit report.");
       } finally {
@@ -203,39 +302,80 @@ export const initTenantReportView = () => {
     });
   }
 
+  if (suggestionForm) {
+    suggestionForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      showSuggestionError("");
+
+      const description = suggestionInput ? suggestionInput.value.trim() : "";
+      if (!description) {
+        showSuggestionError("Please enter your suggestion before submitting.");
+        return;
+      }
+
+      const origText = submitSuggestionBtn
+        ? submitSuggestionBtn.innerHTML
+        : "Submit Suggestion";
+      if (submitSuggestionBtn) {
+        submitSuggestionBtn.disabled = true;
+        submitSuggestionBtn.textContent = "Submitting...";
+      }
+
+      try {
+        const result = await createReport({
+          reportType: "suggestion",
+          description,
+        });
+
+        lastSubmittedReport = result.report;
+        if (confirmTitle) confirmTitle.textContent = "Suggestion Submitted";
+        if (confirmSubtitle) {
+          confirmSubtitle.textContent =
+            "Your suggestion has been saved and shared with the property owner.";
+        }
+        if (confirmTicketId) {
+          confirmTicketId.textContent = result.report?.reportId || "Saved";
+        }
+        if (confirmSummary) {
+          confirmSummary.textContent = `${user.unit} • Suggestion`;
+        }
+
+        showView("confirmation");
+      } catch (err) {
+        showSuggestionError(err.message || "Failed to submit suggestion.");
+      } finally {
+        if (submitSuggestionBtn) {
+          submitSuggestionBtn.disabled = false;
+          submitSuggestionBtn.innerHTML = origText;
+        }
+      }
+    });
+  }
+
   if (submitAnotherBtn) {
     submitAnotherBtn.addEventListener("click", () => {
-      if (reportForm) reportForm.reset();
-      selectedCategory = "";
-      compressedPhotoData = null;
-      if (categoryHiddenInput) categoryHiddenInput.value = "";
-      categoryButtons.forEach((b) => {
-        b.classList.remove("active");
-        b.setAttribute("aria-pressed", "false");
-      });
-      const sug = document.getElementById("descriptionSuggestions");
-      if (sug) {
-        sug.innerHTML = "";
-        sug.classList.add("d-none");
-      }
-      if (photoPreviewBox) photoPreviewBox.classList.add("d-none");
-      if (photoPreviewImg) photoPreviewImg.src = "";
-      showError("");
-      if (confirmationSection) confirmationSection.classList.add("d-none");
-      if (formSection) formSection.classList.remove("d-none");
+      resetForms();
+      showView("choice");
     });
   }
 
   if (copyTicketBtn) {
     copyTicketBtn.addEventListener("click", async () => {
       if (!lastSubmittedReport) return;
-      const summary = [
-        `UnitTrack Ticket ${lastSubmittedReport.reportId}`,
-        `Unit: ${lastSubmittedReport.unit}`,
-        `Category: ${lastSubmittedReport.category}`,
-        `Urgency: ${lastSubmittedReport.urgency}`,
-        `Details: ${lastSubmittedReport.description}`,
-      ].join("\n");
+      const isSuggestion = lastSubmittedReport.reportType === "suggestion";
+      const summary = isSuggestion
+        ? [
+            `UnitTrack Suggestion ${lastSubmittedReport.reportId}`,
+            `Unit: ${lastSubmittedReport.unit}`,
+            `Suggestion: ${lastSubmittedReport.description}`,
+          ].join("\n")
+        : [
+            `UnitTrack Ticket ${lastSubmittedReport.reportId}`,
+            `Unit: ${lastSubmittedReport.unit}`,
+            `Category: ${lastSubmittedReport.category}`,
+            `Urgency: ${lastSubmittedReport.urgency}`,
+            `Details: ${lastSubmittedReport.description}`,
+          ].join("\n");
       try {
         await navigator.clipboard.writeText(summary);
         copyTicketBtn.textContent = "Copied";
@@ -254,7 +394,8 @@ export const initTenantReportView = () => {
 
   if (mobileTabReport) {
     mobileTabReport.addEventListener("click", () => {
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      resetForms();
+      showView("choice");
       mobileTabReport.classList.add("active");
       if (mobileTabReports) mobileTabReports.classList.remove("active");
     });

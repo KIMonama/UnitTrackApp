@@ -13,7 +13,10 @@ const inMemoryData = {
 function normalizeLegacyReport(raw) {
   if (!raw || typeof raw !== "object") return null;
   if (raw.unit && raw.status && ["Pending", "In Progress", "Resolved"].includes(raw.status)) {
-    return raw;
+    return {
+      ...raw,
+      reportType: raw.reportType === "suggestion" ? "suggestion" : "maintenance",
+    };
   }
   const statusMap = {
     NEW: "Pending",
@@ -33,12 +36,21 @@ function normalizeLegacyReport(raw) {
   };
   const unitMatch = String(raw.unitLabel || "").match(/\d+/);
   const unitNum = unitMatch ? Math.min(Math.max(parseInt(unitMatch[0], 10), 1), 10) : null;
+  const isSuggestion =
+    raw.reportType === "suggestion" ||
+    String(raw.role || "").toLowerCase() === "suggestions";
 
   return {
     _id: raw._id || Array.from({ length: 24 }, () => Math.floor(Math.random() * 16).toString(16)).join(""),
-    reportId: raw.reportId || `UT-${Math.random().toString(36).substring(2, 6).toUpperCase()}`,
+    reportId: raw.reportId || `${isSuggestion ? "SUG" : "UT"}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`,
+    reportType: isSuggestion ? "suggestion" : "maintenance",
     unit: unitNum ? `Tenant ${unitNum}` : "General",
-    category: categoryMap[raw.category] || (["Plumbing", "Electrical", "Structural/Doors", "Appliances", "Security/Gate", "Other"].includes(raw.category) ? raw.category : "Other"),
+    category: isSuggestion
+      ? "Suggestion"
+      : categoryMap[raw.category] ||
+        (["Plumbing", "Electrical", "Structural/Doors", "Appliances", "Security/Gate", "Other"].includes(raw.category)
+          ? raw.category
+          : "Other"),
     urgency: urgencyMap[String(raw.urgency || "").toLowerCase()] || "Low",
     description: raw.description || "Maintenance issue reported",
     photoData: raw.photoData || null,

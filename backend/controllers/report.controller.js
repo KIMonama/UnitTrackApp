@@ -1,14 +1,20 @@
 import crypto from "crypto";
 import Report, {
   ALLOWED_UNITS,
+  ALLOWED_REPORT_TYPES,
   ALLOWED_CATEGORIES,
   ALLOWED_URGENCIES,
   ALLOWED_STATUSES,
 } from "../models/Report.js";
 
-function generateTicketId() {
+function generateTicketId(reportType = "maintenance") {
   const chars = crypto.randomBytes(3).toString("hex").toUpperCase();
-  return `UT-${chars}`;
+  const prefix = reportType === "suggestion" ? "SUG" : "UT";
+  return `${prefix}-${chars}`;
+}
+
+function normalizeReportType(value) {
+  return value === "suggestion" ? "suggestion" : "maintenance";
 }
 
 function sanitizePhotoData(photoData) {
@@ -34,17 +40,14 @@ export const createReport = async (req, res) => {
       return res.status(400).json({ message: "Valid unit identifier required." });
     }
 
-    const category =
-      typeof req.body?.category === "string" ? req.body.category.trim() : "";
-    if (!ALLOWED_CATEGORIES.includes(category)) {
-      return res.status(400).json({ message: "Please select a valid category." });
+    const rawType =
+      typeof req.body?.reportType === "string"
+        ? req.body.reportType.trim().toLowerCase()
+        : "maintenance";
+    if (!ALLOWED_REPORT_TYPES.includes(rawType)) {
+      return res.status(400).json({ message: "Invalid report type." });
     }
-
-    const urgency =
-      typeof req.body?.urgency === "string" ? req.body.urgency.trim() : "";
-    if (!ALLOWED_URGENCIES.includes(urgency)) {
-      return res.status(400).json({ message: "Please select a valid urgency level." });
-    }
+    const reportType = rawType;
 
     const description =
       typeof req.body?.description === "string"
@@ -52,17 +55,38 @@ export const createReport = async (req, res) => {
         : "";
     if (!description || description.length > 2000) {
       return res.status(400).json({
-        message: "Please provide an issue description (up to 2000 characters).",
+        message:
+          reportType === "suggestion"
+            ? "Please enter your suggestion (up to 2000 characters)."
+            : "Please provide an issue description (up to 2000 characters).",
       });
     }
 
+    let category = "Suggestion";
+    let urgency = "Low";
     let photoData = null;
-    if (req.body?.photoData) {
-      photoData = sanitizePhotoData(req.body.photoData);
+
+    if (reportType === "maintenance") {
+      category =
+        typeof req.body?.category === "string" ? req.body.category.trim() : "";
+      if (!ALLOWED_CATEGORIES.includes(category)) {
+        return res.status(400).json({ message: "Please select a valid category." });
+      }
+
+      urgency =
+        typeof req.body?.urgency === "string" ? req.body.urgency.trim() : "";
+      if (!ALLOWED_URGENCIES.includes(urgency)) {
+        return res.status(400).json({ message: "Please select a valid urgency level." });
+      }
+
+      if (req.body?.photoData) {
+        photoData = sanitizePhotoData(req.body.photoData);
+      }
     }
 
     const report = new Report({
-      reportId: generateTicketId(),
+      reportId: generateTicketId(reportType),
+      reportType,
       unit,
       category,
       urgency,
@@ -77,7 +101,10 @@ export const createReport = async (req, res) => {
     const saved = await report.save();
 
     return res.status(201).json({
-      message: "Maintenance report submitted",
+      message:
+        reportType === "suggestion"
+          ? "Suggestion submitted"
+          : "Maintenance report submitted",
       report: saved,
     });
   } catch (error) {
@@ -95,12 +122,17 @@ export const getTenantReports = async (req, res) => {
       return res.status(403).json({ message: "Valid tenant session required." });
     }
 
-    const reports = await Report.find({
+    const rawReports = await Report.find({
       unit,
       archived: { $ne: true },
     })
       .sort({ dateSubmitted: -1 })
       .lean();
+
+    const reports = rawReports.map((r) => ({
+      ...r,
+      reportType: normalizeReportType(r.reportType),
+    }));
 
     return res.status(200).json({
       count: reports.length,
@@ -114,17 +146,54 @@ export const getTenantReports = async (req, res) => {
 
 export const getAdminReports = async (req, res) => {
   try {
-    const allReports = await Report.find({
+    const rawReports = await Report.find({
       archived: { $ne: true },
     })
       .sort({ dateSubmitted: -1 })
       .lean();
 
+    const allReports = rawReports.map((r) => ({
+      ...r,
+      reportType: normalizeReportType(r.reportType),
+    }));
+
+    const maintenanceAll = allReports.filter(
+      (r) => r.reportType === "maintenance"
+    );
+    const suggestionAll = allReports.filter(
+      (r) => r.reportType === "suggestion"
+    );
+
+    const typeCounts = {
+      maintenance: maintenanceAll.length,
+      suggestion: suggestionAll.length,
+    };
+
+    const typeParam =
+      typeof req.query?.type === "string"
+        ? req.query.type.trim().toLowerCase()
+        : "all";
+
+    if (
+      typeParam &&
+      typeParam !== "all" &&
+      !ALLOWED_REPORT_TYPES.includes(typeParam)
+    ) {
+      return res.status(400).json({ message: "Invalid report type filter" });
+    }
+
+    const scopedByType =
+      typeParam === "maintenance"
+        ? maintenanceAll
+        : typeParam === "suggestion"
+        ? suggestionAll
+        : allReports;
+
     const summary = {
-      total: allReports.length,
-      pending: allReports.filter((r) => r.status === "Pending").length,
-      inProgress: allReports.filter((r) => r.status === "In Progress").length,
-      resolved: allReports.filter((r) => r.status === "Resolved").length,
+      total: scopedByType.length,
+      pending: scopedByType.filter((r) => r.status === "Pending").length,
+      inProgress: scopedByType.filter((r) => r.status === "In Progress").length,
+      resolved: scopedByType.filter((r) => r.status === "Resolved").length,
     };
 
     const unitFilter =
@@ -132,7 +201,7 @@ export const getAdminReports = async (req, res) => {
     const statusFilter =
       typeof req.query?.status === "string" ? req.query.status.trim() : "";
 
-    let filtered = allReports;
+    let filtered = scopedByType;
     if (unitFilter && unitFilter !== "All") {
       if (!ALLOWED_UNITS.includes(unitFilter)) {
         return res.status(400).json({ message: "Invalid unit filter" });
@@ -149,6 +218,7 @@ export const getAdminReports = async (req, res) => {
 
     return res.status(200).json({
       summary,
+      typeCounts,
       count: filtered.length,
       reports: filtered,
     });

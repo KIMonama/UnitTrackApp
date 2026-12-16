@@ -53,6 +53,7 @@ export const loadTenantReportsModal = async () => {
     }
 
     reports.forEach((report) => {
+      const isSuggestion = report.reportType === "suggestion";
       const item = document.createElement("div");
       item.className = "list-group-item p-3 border-bottom";
 
@@ -64,8 +65,16 @@ export const loadTenantReportsModal = async () => {
       titleGroup.className = "d-flex align-items-center gap-2 flex-wrap";
 
       const catSpan = document.createElement("span");
-      catSpan.className = "fw-bold text-dark small";
-      catSpan.textContent = report.category || "Maintenance";
+      catSpan.className = "fw-bold text-dark small d-inline-flex align-items-center gap-1";
+      if (isSuggestion) {
+        const icon = document.createElement("i");
+        icon.className = "bi bi-lightbulb text-primary";
+        const label = document.createElement("span");
+        label.textContent = "Suggestion";
+        catSpan.append(icon, label);
+      } else {
+        catSpan.textContent = report.category || "Maintenance";
+      }
 
       const idSpan = document.createElement("span");
       idSpan.className = "ut-mono text-muted";
@@ -88,9 +97,17 @@ export const loadTenantReportsModal = async () => {
       metaRow.className =
         "d-flex justify-content-between align-items-center gap-2";
 
-      const urgencyBadge = document.createElement("span");
-      urgencyBadge.className = getUrgencyBadgeClass(report.urgency);
-      urgencyBadge.textContent = report.urgency || "Low";
+      if (isSuggestion) {
+        const kindMeta = document.createElement("small");
+        kindMeta.className = "text-muted fw-medium";
+        kindMeta.textContent = "Property Suggestion";
+        metaRow.appendChild(kindMeta);
+      } else {
+        const urgencyBadge = document.createElement("span");
+        urgencyBadge.className = getUrgencyBadgeClass(report.urgency);
+        urgencyBadge.textContent = report.urgency || "Low";
+        metaRow.appendChild(urgencyBadge);
+      }
 
       const dateSpan = document.createElement("small");
       dateSpan.className = "text-muted ut-tabular";
@@ -104,10 +121,10 @@ export const loadTenantReportsModal = async () => {
           })
         : "";
 
-      metaRow.append(urgencyBadge, dateSpan);
+      metaRow.appendChild(dateSpan);
       item.append(topRow, desc);
 
-      if (isSafeImageDataUrl(report.photoData)) {
+      if (!isSuggestion && isSafeImageDataUrl(report.photoData)) {
         const imgWrap = document.createElement("div");
         imgWrap.className = "mb-2";
         const img = document.createElement("img");

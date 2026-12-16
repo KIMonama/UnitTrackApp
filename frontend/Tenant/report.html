@@ -61,8 +61,67 @@
 
     <!-- Main Reporting Workspace -->
     <main class="container px-3 py-3 py-md-5 flex-grow-1" style="max-width: 720px">
-      <!-- Form Card -->
-      <section id="reportFormSection" class="ut-card p-3 p-sm-4 p-md-5">
+      <!-- Step 1: Tenant Choice Screen -->
+      <section id="tenantChoiceSection" class="ut-card p-3 p-sm-4 p-md-5">
+        <div class="mb-3 mb-md-4">
+          <h1 class="h4 fw-bold mb-1">How can we help today?</h1>
+          <p class="text-muted small mb-0">
+            Choose whether to log a maintenance issue or share a suggestion with
+            the property owner.
+          </p>
+        </div>
+
+        <div class="row g-3">
+          <div class="col-12 col-sm-6">
+            <button
+              type="button"
+              id="chooseMaintenanceBtn"
+              class="ut-choice-card w-100 h-100 p-3 p-sm-4 text-start d-flex flex-column"
+            >
+              <div class="ut-entry-icon mb-3">
+                <i class="bi bi-wrench-adjustable"></i>
+              </div>
+              <h2 class="h5 fw-bold text-dark mb-1">Maintenance</h2>
+              <p class="text-muted small mb-3 flex-grow-1">
+                Report plumbing, electrical, doors, appliances, security, or
+                shared area repairs.
+              </p>
+              <span class="small fw-semibold text-primary d-inline-flex align-items-center gap-1">
+                Report an issue <i class="bi bi-arrow-right"></i>
+              </span>
+            </button>
+          </div>
+
+          <div class="col-12 col-sm-6">
+            <button
+              type="button"
+              id="chooseSuggestionBtn"
+              class="ut-choice-card w-100 h-100 p-3 p-sm-4 text-start d-flex flex-column"
+            >
+              <div class="ut-entry-icon mb-3">
+                <i class="bi bi-lightbulb"></i>
+              </div>
+              <h2 class="h5 fw-bold text-dark mb-1">Suggestions</h2>
+              <p class="text-muted small mb-3 flex-grow-1">
+                Share an idea or general feedback to help improve the property.
+              </p>
+              <span class="small fw-semibold text-primary d-inline-flex align-items-center gap-1">
+                Write a suggestion <i class="bi bi-arrow-right"></i>
+              </span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Maintenance Form Card -->
+      <section id="reportFormSection" class="ut-card p-3 p-sm-4 p-md-5 d-none">
+        <button
+          type="button"
+          id="backFromMaintenanceBtn"
+          class="btn btn-link text-decoration-none p-0 small fw-semibold text-primary mb-2"
+        >
+          <i class="bi bi-arrow-left me-1"></i> Back to options
+        </button>
         <div class="mb-3 mb-md-4">
           <h1 class="h4 fw-bold mb-1">Report a Maintenance Issue</h1>
           <p class="text-muted small mb-0">
@@ -224,6 +283,59 @@
         </form>
       </section>
 
+      <!-- Single-Input Suggestion Form Card -->
+      <section id="suggestionFormSection" class="ut-card p-3 p-sm-4 p-md-5 d-none">
+        <button
+          type="button"
+          id="backFromSuggestionBtn"
+          class="btn btn-link text-decoration-none p-0 small fw-semibold text-primary mb-2"
+        >
+          <i class="bi bi-arrow-left me-1"></i> Back to options
+        </button>
+        <div class="mb-3 mb-md-4">
+          <h1 class="h4 fw-bold mb-1">Share a Suggestion</h1>
+          <p class="text-muted small mb-0">
+            Send an idea or feedback directly to the property owner.
+          </p>
+        </div>
+
+        <form id="suggestionForm" novalidate>
+          <div class="mb-3">
+            <label
+              for="suggestionInput"
+              class="form-label small fw-semibold text-secondary"
+            >
+              Your Suggestion
+            </label>
+            <textarea
+              id="suggestionInput"
+              class="form-control"
+              rows="5"
+              placeholder="Write your suggestion or feedback here..."
+              maxlength="2000"
+              required
+            ></textarea>
+          </div>
+
+          <div
+            id="suggestionAlert"
+            class="alert alert-danger d-none py-2 px-3 small mb-3"
+            role="alert"
+          >
+            <i class="bi bi-exclamation-octagon-fill me-2"></i>
+            <span id="suggestionAlertText"></span>
+          </div>
+
+          <button
+            type="submit"
+            id="submitSuggestionBtn"
+            class="btn btn-primary btn-lg w-100 rounded-pill"
+          >
+            Submit Suggestion
+          </button>
+        </form>
+      </section>
+
       <!-- Confirmation State Card -->
       <section
         id="reportConfirmationSection"
@@ -235,8 +347,8 @@
         >
           <i class="bi bi-check-circle-fill"></i>
         </div>
-        <h2 class="h4 fw-bold mb-1">Report Submitted</h2>
-        <p class="text-muted small mb-3">
+        <h2 id="confirmTitle" class="h4 fw-bold mb-1">Report Submitted</h2>
+        <p id="confirmSubtitle" class="text-muted small mb-3">
           Your ticket has been saved and is now visible to the property owner.
         </p>
 
@@ -257,7 +369,7 @@
             id="submitAnotherBtn"
             class="btn btn-primary btn-lg rounded-pill"
           >
-            Submit Another Report
+            Submit Another Request
           </button>
           <button
             type="button"
