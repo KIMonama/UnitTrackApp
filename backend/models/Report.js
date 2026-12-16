@@ -1,35 +1,78 @@
 import mongoose from "mongoose";
 
+export const ALLOWED_UNITS = [
+  "Tenant 1",
+  "Tenant 2",
+  "Tenant 3",
+  "Tenant 4",
+  "Tenant 5",
+  "Tenant 6",
+  "Tenant 7",
+  "Tenant 8",
+  "Tenant 9",
+  "Tenant 10",
+  "General",
+];
+
+export const ALLOWED_CATEGORIES = [
+  "Plumbing",
+  "Electrical",
+  "Structural/Doors",
+  "Appliances",
+  "Security/Gate",
+  "Other",
+];
+
+export const ALLOWED_URGENCIES = ["Low", "Medium", "Urgent"];
+
+export const ALLOWED_STATUSES = ["Pending", "In Progress", "Resolved"];
+
 const reportSchema = new mongoose.Schema({
   reportId: { type: String, required: true, unique: true },
-
-  adminCode: { type: String, required: true },
-  propertyId: { type: String, required: true },
-  propertyName: { type: String, required: true },
-  unitCode: { type: String, required: true },
-  unitLabel: { type: String, required: true },
-  category: { type: String },
-  description: { type: String, required: true },
+  unit: {
+    type: String,
+    required: true,
+    enum: ALLOWED_UNITS,
+  },
+  category: {
+    type: String,
+    required: true,
+    enum: ALLOWED_CATEGORIES,
+  },
   urgency: {
     type: String,
-    enum: ["low", "medium", "high", "emergency"],
-    default: function () {
-      // If this is a maintenance report, use 'low'. Otherwise, don't set it.
-      return this.role === "maintenance" ? "low" : undefined;
-    },
+    required: true,
+    enum: ALLOWED_URGENCIES,
+    default: "Low",
   },
-
+  description: {
+    type: String,
+    required: true,
+    trim: true,
+    maxlength: 2000,
+  },
+  photoData: {
+    type: String,
+    default: null,
+  },
   status: {
     type: String,
-    enum: ["NEW", "Seen", "Done"],
-    default: function () {
-      // Suggestions might not need a status, or you can keep it 'NEW'
-      return this.role === "maintenance" ? "NEW" : undefined;
-    },
+    required: true,
+    enum: ALLOWED_STATUSES,
+    default: "Pending",
   },
-  dateAvailable: { type: Date },
-  dateSubmitted: { type: Date, default: Date.now },
-  role: { type: String, enum: ["maintenance", "suggestion"], required: true },
+  archived: {
+    type: Boolean,
+    default: false,
+  },
+  dateSubmitted: {
+    type: Date,
+    default: Date.now,
+  },
+  updatedAt: {
+    type: Date,
+    default: Date.now,
+  },
 });
 
 const Report = mongoose.model("Report", reportSchema);

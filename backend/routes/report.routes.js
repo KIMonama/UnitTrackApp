@@ -1,17 +1,19 @@
 import express from "express";
-
+import { requireAdmin } from "../middleware/auth.middleware.js";
 import {
-  logAreport,
-  getAllAdminReports,
+  createReport,
+  getAdminReports,
+  getTenantReports,
   updateReportStatus,
-  getAllTenantReports,
+  deleteReport,
 } from "../controllers/report.controller.js";
 
 const router = express.Router();
 
-router.post("/", logAreport);
-router.patch("/:id", updateReportStatus);
-router.get("/admin", getAllAdminReports);
-router.get("/tenant", getAllTenantReports);
+router.post("/", createReport);
+router.get("/tenant", getTenantReports);
+router.get("/admin", requireAdmin, getAdminReports);
+router.patch("/:id", requireAdmin, updateReportStatus);
+router.delete("/:id", requireAdmin, deleteReport);
 
 export default router;

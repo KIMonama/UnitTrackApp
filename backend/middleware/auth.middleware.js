@@ -1,21 +1,29 @@
 import jwt from "jsonwebtoken";
+import { getJwtSecret } from "../utils/jwtSecret.js";
 
 export const verifyToken = (req, res, next) => {
-  console.log("middlewarehit ");
-  const token = req.headers.authorization?.split(" ")[1]; // Grabs token from "Bearer <token>"
+  const authHeader = req.headers.authorization;
+  const token =
+    typeof authHeader === "string" && authHeader.startsWith("Bearer ")
+      ? authHeader.slice(7).trim()
+      : null;
 
   if (!token) {
     return res.status(401).json({ message: "Not authorized, no token" });
   }
 
   try {
-    const decoded = jwt.verify(
-      token,
-      process.env.JWT_SECRET || "supersecret_key"
-    );
-    req.user = decoded; // Adds {id, adminCode to the request object}
-    next();
+    const decoded = jwt.verify(token, getJwtSecret());
+    req.user = decoded;
+    return next();
   } catch (error) {
-    res.status(401).json({ message: "Token failed" });
+    return res.status(401).json({ message: "Invalid or expired session" });
   }
+};
+
+export const requireAdmin = (req, res, next) => {
+  if (!req.user || req.user.role !== "admin") {
+    return res.status(403).json({ message: "Admin access required" });
+  }
+  return next();
 };

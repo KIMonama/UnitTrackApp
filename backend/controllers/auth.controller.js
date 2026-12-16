@@ -1,201 +1,182 @@
-import Admin from "../models/Admin.js";
-import Unit from "../models/Unit.js";
-import { sendAdminWelcomeEmail } from "../services/email.service.js";
+import crypto from "crypto";
 import jwt from "jsonwebtoken";
-import {
-  generateAdminCode,
-  generatePropertyId,
-  generateUnitCode,
-} from "../utils/codeGenerators.js";
+import AdminConfig from "../models/AdminConfig.js";
+import { ALLOWED_UNITS } from "../models/Report.js";
+import { getJwtSecret } from "../utils/jwtSecret.js";
 
-export const login = async (req, res) => {
+function normalizePhone(raw) {
+  if (typeof raw !== "string") return "";
+  return raw.replace(/[\s\-().]/g, "").trim();
+}
+
+function isValidPhone(normalized) {
+  return /^\+?[0-9]{7,18}$/.test(normalized);
+}
+
+function constantTimeMatch(a, b) {
+  const hashA = crypto.createHash("sha256").update(a).digest();
+  const hashB = crypto.createHash("sha256").update(b).digest();
+  return crypto.timingSafeEqual(hashA, hashB);
+}
+
+function hashPhone(normalized) {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const hash = crypto.scryptSync(normalized, salt, 64).toString("hex");
+  return { salt, hash };
+}
+
+function verifyHashedPhone(normalized, salt, expectedHashHex) {
+  const derived = crypto.scryptSync(normalized, salt, 64);
+  const expected = Buffer.from(expectedHashHex, "hex");
+  if (derived.length !== expected.length) return false;
+  return crypto.timingSafeEqual(derived, expected);
+}
+
+export const getAdminStatus = async (req, res) => {
   try {
-    console.log("log in try started");
-    const { role } = req.body;
-    let user;
-
-    if (role === "tenant") {
-      const { unitCode } = req.body;
-
-      user = await Unit.findOne({ unitCode })
-        .select(
-          "unitCode unitLabel propertyName unitNumber adminCode role propertyId"
-        )
-        .lean();
-
-      if (!user) return res.status(401).json({ message: "Invalid Unit Code" });
+    const envPhone = normalizePhone(process.env.ADMIN_PHONE || "");
+    if (envPhone) {
+      return res.status(200).json({ configured: true, source: "env" });
     }
-
-    if (role === "admin") {
-      const { email, pin } = req.body;
-
-      user = await Admin.findOne({ email, pin })
-        .select("name adminCode email properties role") // exclude subscription & pin
-        .lean();
-
-      if (!user)
-        return res.status(401).json({ message: "Invalid email or PIN" });
-    }
-
-    // 🔐 TOKEN
-    // 🔐 TOKEN - Update to include unitCode for tenants
-    const tokenPayload = {
-      id: user._id,
-      role,
-    };
-
-    if (role === "admin") {
-      tokenPayload.adminCode = user.adminCode;
-    } else {
-      // Assuming tenant users have a 'unitCode' field in their DB model
-      tokenPayload.unitCode = user.unitCode;
-    }
-
-    const token = jwt.sign(
-      tokenPayload,
-      process.env.JWT_SECRET || "supersecret_key",
-      { expiresIn: "1d" }
-    );
-
-    // 🎯 BUILD RESPONSE BASED ON ROLE
-    let userData;
-
-    if (role === "tenant") {
-      userData = {
-        unitId: user._id,
-        unitCode: user.unitCode,
-        unitLabel: user.unitLabel,
-        propertyId: user.propertyId,
-        propertyName: user.propertyName,
-        adminCode: user.adminCode,
-        role: user.role,
-      };
-    }
-
-    if (role === "admin") {
-      userData = {
-        adminId: user._id,
-        name: user.name,
-        adminCode: user.adminCode,
-        email: user.email,
-        properties: user.properties.map((p) => ({
-          id: p._id,
-          propertyName: p.propertyName,
-          totalUnits: p.totalUnits,
-        })),
-        role: user.role,
-      };
-    }
-    console.log("user data returned", userData);
-
+    const claimed = await AdminConfig.findOne({ key: "admin_phone" }).lean();
     return res.status(200).json({
-      message: "Login successful",
-      token,
-      user: userData,
+      configured: Boolean(claimed),
+      source: claimed ? "claimed" : "none",
     });
   } catch (error) {
-    console.error("LOGIN ERROR:", error);
-    return res.status(500).json({ message: "Server error" });
+    console.error("ADMIN STATUS ERROR:", error);
+    return res.status(500).json({ message: "Unable to check admin status" });
   }
 };
 
-export const register = async (req, res) => {
+export const claimAdminPhone = async (req, res) => {
   try {
-    console.log("registerbackend");
-    const { name, email, phone, properties, pin, subscription } = req.body;
+    const envPhone = normalizePhone(process.env.ADMIN_PHONE || "");
+    if (envPhone) {
+      return res
+        .status(403)
+        .json({ message: "Admin phone is already configured by environment." });
+    }
 
-    const adminCode = generateAdminCode();
+    const existing = await AdminConfig.findOne({ key: "admin_phone" }).lean();
+    if (existing) {
+      return res
+        .status(403)
+        .json({ message: "Admin phone has already been claimed." });
+    }
 
-    // 1️⃣ Map properties into Admin schema format
-    const mappedProperties = properties.map((p) => ({
-      propertyName: p.name.trim(),
-      totalUnits: p.units,
-    }));
+    const normalized = normalizePhone(req.body?.phone);
+    if (!isValidPhone(normalized)) {
+      return res.status(400).json({
+        message: "Please enter a valid phone number (7–18 digits).",
+      });
+    }
 
-    // 2️⃣ Create Admin
-    const newAdmin = new Admin({
-      adminCode,
-      name,
-      email,
-      phone,
-      properties: mappedProperties,
-      subscription: {
-        tier: subscription.name, // must match enum
-        active: true,
-      },
-      pin,
-      active: true,
+    const { salt, hash } = hashPhone(normalized);
+    const config = new AdminConfig({
+      key: "admin_phone",
+      phoneHash: hash,
+      phoneSalt: salt,
+      updatedAt: new Date(),
     });
+    await config.save();
 
-    const savedAdmin = await newAdmin.save();
-
-    // 3️⃣ Generate Units per Property
-    const unitPromises = [];
-    const propertiesWithUnits = [];
-
-    for (const property of mappedProperties) {
-      const propertyId = generatePropertyId();
-      const unitsForEmail = [];
-      for (let i = 1; i <= property.totalUnits; i++) {
-        const unitNumber = String(i).padStart(2, "0");
-
-        const unitCode = generateUnitCode(
-          property.propertyName,
-          propertyId,
-          unitNumber
-        );
-        const unitLabel = `Unit ${i}`;
-        const newUnit = new Unit({
-          unitCode,
-          adminCode,
-          propertyId,
-          propertyName: property.propertyName,
-          unitNumber,
-          unitLabel,
-          active: true,
-        });
-
-        unitPromises.push(newUnit.save());
-        // 👇 This is what will be emailed
-        unitsForEmail.push({
-          unitLabel,
-          unitCode,
-        });
-      }
-      propertiesWithUnits.push({
-        propertyName: property.propertyName,
-        units: unitsForEmail,
-      });
-    }
-
-    await Promise.all(unitPromises);
-
-    let emailSent = true;
-
-    try {
-      await sendAdminWelcomeEmail({
-        name: savedAdmin.name,
-        email: savedAdmin.email,
-        subscription: savedAdmin.subscription,
-        propertiesWithUnits,
-      });
-    } catch (emailError) {
-      console.error("EMAIL FAILED:", emailError.message);
-      emailSent = false;
-    }
+    const token = jwt.sign({ role: "admin" }, getJwtSecret(), {
+      expiresIn: "1d",
+    });
 
     return res.status(201).json({
-      message: "Admin and units created successfully",
-      adminCode: savedAdmin.adminCode,
-      properties: mappedProperties.length,
-      unitsCreated: unitPromises.length,
-      emailSent,
+      message: "Admin phone configured successfully",
+      token,
+      user: {
+        role: "admin",
+        label: "Property Owner",
+      },
     });
   } catch (error) {
-    console.error("REGISTER ERROR FULL:", error);
-    return res.status(500).json({
-      message: "Failed to create admin",
-      error: error.message,
-    });
+    console.error("ADMIN CLAIM ERROR:", error);
+    return res.status(500).json({ message: "Failed to claim admin access" });
+  }
+};
+
+export const login = async (req, res) => {
+  try {
+    const { role } = req.body || {};
+
+    if (role === "tenant") {
+      const unit = typeof req.body?.unit === "string" ? req.body.unit.trim() : "";
+      if (!ALLOWED_UNITS.includes(unit)) {
+        return res
+          .status(400)
+          .json({ message: "Please select a valid unit (Tenant 1–10 or General)." });
+      }
+
+      const token = jwt.sign({ role: "tenant", unit }, getJwtSecret(), {
+        expiresIn: "1d",
+      });
+
+      return res.status(200).json({
+        message: "Login successful",
+        token,
+        user: {
+          role: "tenant",
+          unit,
+        },
+      });
+    }
+
+    if (role === "admin") {
+      const entered = normalizePhone(req.body?.phone);
+      if (!isValidPhone(entered)) {
+        return res.status(400).json({
+          message: "Please enter a valid phone number.",
+        });
+      }
+
+      const envPhone = normalizePhone(process.env.ADMIN_PHONE || "");
+      let authorized = false;
+
+      if (envPhone) {
+        authorized = constantTimeMatch(entered, envPhone);
+      } else {
+        const claimed = await AdminConfig.findOne({ key: "admin_phone" }).lean();
+        if (!claimed) {
+          return res.status(428).json({
+            code: "ADMIN_SETUP_REQUIRED",
+            message:
+              "Admin phone is not configured yet. Complete first-time setup or set ADMIN_PHONE.",
+          });
+        }
+        authorized = verifyHashedPhone(
+          entered,
+          claimed.phoneSalt,
+          claimed.phoneHash
+        );
+      }
+
+      if (!authorized) {
+        return res
+          .status(401)
+          .json({ message: "Phone number does not match the authorized admin." });
+      }
+
+      const token = jwt.sign({ role: "admin" }, getJwtSecret(), {
+        expiresIn: "1d",
+      });
+
+      return res.status(200).json({
+        message: "Login successful",
+        token,
+        user: {
+          role: "admin",
+          label: "Property Owner",
+        },
+      });
+    }
+
+    return res.status(400).json({ message: "Invalid login role" });
+  } catch (error) {
+    console.error("LOGIN ERROR:", error);
+    return res.status(500).json({ message: "Server error" });
   }
 };

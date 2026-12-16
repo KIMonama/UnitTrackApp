@@ -1,0 +1,8 @@
+{
+  "name": "UnitTrack",
+  "description": "A mobile-friendly web application that simplifies communication between tenants and property owners for maintenance reporting.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

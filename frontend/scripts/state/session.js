@@ -1,10 +1,10 @@
-const USER_KEY = "currentUser";
-const TOKEN_KEY = "authToken"; // Add a key for the token
+const USER_KEY = "unittrack_session_user";
+const TOKEN_KEY = "unittrack_session_token";
 
 export const saveCurrentUser = (user, token) => {
   sessionStorage.setItem(USER_KEY, JSON.stringify(user));
   if (token) {
-    sessionStorage.setItem(TOKEN_KEY, token); // Save the "Key"
+    sessionStorage.setItem(TOKEN_KEY, token);
   }
 };
 
@@ -13,16 +13,27 @@ export const getToken = () => {
 };
 
 export const getCurrentUser = () => {
-  const user = sessionStorage.getItem(USER_KEY);
-  return user ? JSON.parse(user) : null;
+  const raw = sessionStorage.getItem(USER_KEY);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
 };
 
 export const clearCurrentUser = () => {
   sessionStorage.removeItem(USER_KEY);
-  sessionStorage.removeItem(TOKEN_KEY); // Clear the token on logout
+  sessionStorage.removeItem(TOKEN_KEY);
 };
 
-export const isAuthenticated = () => {
-  // Real authentication checks if the TOKEN exists
-  return !!sessionStorage.getItem(TOKEN_KEY);
+export const requireRole = (expectedRole) => {
+  const token = getToken();
+  const user = getCurrentUser();
+  if (!token || !user || user.role !== expectedRole) {
+    clearCurrentUser();
+    window.location.href = "/index.html";
+    return null;
+  }
+  return user;
 };

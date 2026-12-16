@@ -1,66 +1,76 @@
-const descriptionSuggestionsMap = {
+const SUGGESTIONS_BY_CATEGORY = {
   Plumbing: [
-    "🚰 Leaking tap",
-    "🚿 No water in shower",
-    "🚽 Toilet not flushing",
-    "💧 Pipe leaking",
-    "🚱 No water at all",
+    "Leaking tap or faucet",
+    "No hot water",
+    "Toilet not flushing",
+    "Blocked drain or sink",
+    "Pipe leak under sink",
   ],
-
   Electrical: [
-    "💡 Lights not working",
-    "🔌 Plug point broken",
-    "⚡ Power keeps tripping",
-    "🔥 Burning smell",
-    "❌ No electricity",
+    "Lights not working",
+    "Power outlet not working",
+    "Circuit breaker keeps tripping",
+    "Outdoor light flickering",
   ],
-
-  Doors: [
-    "🚪 Door won’t close",
-    "🔐 Lock broken",
-    "🪟 Window cracked",
-    "🚪 Door handle loose",
+  "Structural/Doors": [
+    "Door lock or latch broken",
+    "Door will not close properly",
+    "Window cracked or stuck",
+    "Wall or ceiling damp patch",
   ],
-
-  Cleaning: [
-    "🧹 Dirty common area",
-    "🚮 Garbage not collected",
-    "🦟 Pests or insects",
-    "🚿 Bathroom not cleaned",
-    "🧼 General cleaning needed",
+  Appliances: [
+    "Stove or oven fault",
+    "Geyser / water heater issue",
+    "Extractor fan not running",
+    "Intercom handset not working",
   ],
-
-  Noise: [
-    "🔊 Loud noise at night",
-    "🎵 Music too loud",
-    "🐕 Dogs making noise",
-    "👥 People making noise",
-    "❗ Ongoing disturbance",
+  "Security/Gate": [
+    "Main gate motor not responding",
+    "Perimeter fence or latch issue",
+    "Security light out",
+    "Access keypad / remote issue",
   ],
-
-  Other: ["❓ Other issue", "📝 Something else to report"],
+  Other: [
+    "Common area cleaning needed",
+    "Refuse / bin area issue",
+    "Parking / yard maintenance",
+  ],
 };
 
-const showDescriptionSuggestions = (category) => {
+export const renderCategorySuggestions = (category, descriptionInput) => {
   const container = document.getElementById("descriptionSuggestions");
-  const descriptionInput = document.getElementById("description");
+  if (!container) return;
 
-  // Clear old suggestions
   container.innerHTML = "";
+  const items = SUGGESTIONS_BY_CATEGORY[category] || [];
+  if (items.length === 0) {
+    container.classList.add("d-none");
+    return;
+  }
 
-  const suggestions = descriptionSuggestionsMap[category];
-  if (!suggestions) return;
+  container.classList.remove("d-none");
 
-  suggestions.forEach((text) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "btn btn-outline-primary btn-sm";
-    button.textContent = text;
+  const label = document.createElement("div");
+  label.className = "small text-muted fw-semibold mb-1";
+  label.textContent = "Quick fill suggestions:";
+  container.appendChild(label);
 
-    button.onclick = () => {
-      descriptionInput.value = text;
-    };
+  const strip = document.createElement("div");
+  strip.className = "ut-suggestions-strip";
 
-    container.appendChild(button);
+  items.forEach((text) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "ut-suggestion-chip";
+    btn.textContent = text;
+    btn.addEventListener("click", () => {
+      if (!descriptionInput) return;
+      const existing = descriptionInput.value.trim();
+      descriptionInput.value = existing ? `${existing} — ${text}` : text;
+      descriptionInput.focus();
+    });
+    strip.appendChild(btn);
   });
+
+  container.appendChild(strip);
 };

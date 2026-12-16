@@ -1,78 +1,274 @@
-let activeRole = "maintenance";
+import { requireRole, clearCurrentUser } from "../state/session.js";
+import { createReport } from "../api/reports.api.js";
+import { renderCategorySuggestions } from "./suggestions.js";
+import { loadTenantReportsModal } from "./reportList.ui.js";
 
-export const initReportUI = () => {
-  console.log("report page initialised");
-  const maintenanceTab = document.querySelector('[data-role="maintenance"]');
-  const complaintsTab = document.querySelector('[data-role="complaints"]');
+function compressImageFile(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Could not read selected image."));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Invalid image file."));
+      img.onload = () => {
+        const maxDim = 1024;
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          if (width > height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL("image/jpeg", 0.78));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
-  const maintenanceFields = document.getElementById("maintenanceFields");
-  const complaintsFields = document.getElementById("complaintsFields");
+export const initTenantReportView = () => {
+  const user = requireRole("tenant");
+  if (!user) return;
 
-  if (
-    !maintenanceTab ||
-    !complaintsTab ||
-    !maintenanceFields ||
-    !complaintsFields
-  ) {
-    console.warn("Report UI not initialised: elements missing");
-    return;
+  const sessionBadge = document.getElementById("tenantSessionBadge");
+  if (sessionBadge) {
+    sessionBadge.textContent = "";
+    const prefix = document.createElement("span");
+    prefix.className = "d-none d-sm-inline";
+    prefix.textContent = "Logged in as:\u00a0";
+    const unitText = document.createElement("span");
+    unitText.textContent = user.unit;
+    sessionBadge.append(prefix, unitText);
   }
 
-  const switchRole = (role) => {
-    activeRole = role;
+  const logoutBtn = document.getElementById("logoutBtn");
+  if (logoutBtn) {
+    logoutBtn.addEventListener("click", () => {
+      clearCurrentUser();
+      window.location.href = "/index.html";
+    });
+  }
 
-    maintenanceTab.classList.toggle("active", role === "maintenance");
-    complaintsTab.classList.toggle("active", role === "complaints");
+  const categoryButtons = document.querySelectorAll(".ut-category-pill");
+  const categoryHiddenInput = document.getElementById("selectedCategory");
+  const descriptionInput = document.getElementById("description");
+  const urgencySelect = document.getElementById("urgency");
+  const photoInput = document.getElementById("photoInput");
+  const photoPreviewBox = document.getElementById("photoPreviewBox");
+  const photoPreviewImg = document.getElementById("photoPreviewImg");
+  const removePhotoBtn = document.getElementById("removePhotoBtn");
+  const reportForm = document.getElementById("reportForm");
+  const formSection = document.getElementById("reportFormSection");
+  const confirmationSection = document.getElementById("reportConfirmationSection");
+  const confirmTicketId = document.getElementById("confirmTicketId");
+  const confirmSummary = document.getElementById("confirmSummary");
+  const submitAnotherBtn = document.getElementById("submitAnotherBtn");
+  const copyTicketBtn = document.getElementById("copyTicketBtn");
+  const alertBox = document.getElementById("reportAlert");
+  const alertText = document.getElementById("reportAlertText");
+  const submitBtn = document.getElementById("submitReportBtn");
+  const reportsModalEl = document.getElementById("reportsModal");
 
-    maintenanceFields.classList.toggle("d-none", role !== "maintenance");
-    complaintsFields.classList.toggle("d-none", role !== "complaints");
+  let selectedCategory = "";
+  let compressedPhotoData = null;
+  let lastSubmittedReport = null;
+
+  const showError = (msg) => {
+    if (!alertBox || !alertText) return;
+    if (!msg) {
+      alertBox.classList.add("d-none");
+      alertText.textContent = "";
+    } else {
+      alertText.textContent = msg;
+      alertBox.classList.remove("d-none");
+    }
   };
 
-  maintenanceTab.addEventListener("click", () => switchRole("maintenance"));
-  complaintsTab.addEventListener("click", () => switchRole("complaints"));
-};
+  categoryButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      selectedCategory = btn.dataset.category || "";
+      if (categoryHiddenInput) categoryHiddenInput.value = selectedCategory;
 
-export const getActiveReportRole = () => activeRole;
+      categoryButtons.forEach((other) => {
+        const isSelected = other === btn;
+        other.classList.toggle("active", isSelected);
+        other.setAttribute("aria-pressed", String(isSelected));
+      });
 
-export const sendWhatsAppReport = () => {
-  // 1. Extract values from the form IDs
-  const unitName = document.getElementById("unitDetails").innerText; // e.g., Unit 402
-  const category = document.getElementById("category").value;
-  const desc = document.getElementById("description").value;
-  const urgency =
-    document.getElementById("urgency").options[
-      document.getElementById("urgency").selectedIndex
-    ].text;
-  const date = document.getElementById("availableDate").value;
+      renderCategorySuggestions(selectedCategory, descriptionInput);
+      showError("");
+    });
+  });
 
-  // Complaints logic
-  const complaint = document.getElementById("complaintsDescription").value;
-  const isComplaint = !document
-    .getElementById("complaintsFields")
-    .classList.contains("d-none");
+  if (photoInput) {
+    photoInput.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) {
+        compressedPhotoData = null;
+        if (photoPreviewBox) photoPreviewBox.classList.add("d-none");
+        return;
+      }
 
-  // 2. Get Admin Number from storage
-  const adminPhone =
-    sessionStorage.getItem("target_admin_phone") || "27XXXXXXXXX";
+      if (!file.type.startsWith("image/")) {
+        showError("Please select a valid image file (PNG, JPG, WEBP, GIF).");
+        photoInput.value = "";
+        return;
+      }
 
-  // 3. Format the Message (Matching your Admin Share format)
-  let message = `🚀 *NEW UNITTRACK REPORT*%0A%0A`;
-  message += `📍 *Unit:* ${unitName}%0A`;
-
-  if (isComplaint) {
-    message += `📝 *Type:* Complaint/Feedback%0A`;
-    message += `💬 *Details:* ${complaint}%0A`;
-  } else {
-    message += `🛠️ *Category:* ${category}%0A`;
-    message += `🚨 *Urgency:* ${urgency}%0A`;
-    message += `💬 *Issue:* ${desc}%0A`;
-    message += `📅 *Access Date:* ${date}%0A`;
+      try {
+        compressedPhotoData = await compressImageFile(file);
+        if (photoPreviewImg) photoPreviewImg.src = compressedPhotoData;
+        if (photoPreviewBox) photoPreviewBox.classList.remove("d-none");
+        showError("");
+      } catch (err) {
+        showError(err.message);
+        compressedPhotoData = null;
+      }
+    });
   }
 
-  message += `%0A_Sent via UnitTrack Maintenance Portal_`;
+  if (removePhotoBtn) {
+    removePhotoBtn.addEventListener("click", () => {
+      compressedPhotoData = null;
+      if (photoInput) photoInput.value = "";
+      if (photoPreviewImg) photoPreviewImg.src = "";
+      if (photoPreviewBox) photoPreviewBox.classList.add("d-none");
+    });
+  }
 
-  // 4. Construct URI and Redirect
-  const whatsappURI = `whatsapp://send?phone=0814350822&text=${message}`;
+  if (reportForm) {
+    reportForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      showError("");
 
-  window.location.href = whatsappURI;
+      if (!selectedCategory) {
+        showError("Please choose a maintenance category.");
+        return;
+      }
+
+      const urgency = urgencySelect ? urgencySelect.value : "";
+      if (!urgency) {
+        showError("Please select an urgency level.");
+        return;
+      }
+
+      const description = descriptionInput ? descriptionInput.value.trim() : "";
+      if (!description) {
+        showError("Please enter a description of the issue.");
+        return;
+      }
+
+      const origText = submitBtn ? submitBtn.innerHTML : "Submit Report";
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Submitting...";
+      }
+
+      try {
+        const result = await createReport({
+          category: selectedCategory,
+          urgency,
+          description,
+          photoData: compressedPhotoData,
+        });
+
+        lastSubmittedReport = result.report;
+        if (confirmTicketId) {
+          confirmTicketId.textContent = result.report?.reportId || "Saved";
+        }
+        if (confirmSummary) {
+          confirmSummary.textContent = `${user.unit} • ${selectedCategory} (${urgency})`;
+        }
+
+        if (formSection) formSection.classList.add("d-none");
+        if (confirmationSection) confirmationSection.classList.remove("d-none");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } catch (err) {
+        showError(err.message || "Failed to submit report.");
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = origText;
+        }
+      }
+    });
+  }
+
+  if (submitAnotherBtn) {
+    submitAnotherBtn.addEventListener("click", () => {
+      if (reportForm) reportForm.reset();
+      selectedCategory = "";
+      compressedPhotoData = null;
+      if (categoryHiddenInput) categoryHiddenInput.value = "";
+      categoryButtons.forEach((b) => {
+        b.classList.remove("active");
+        b.setAttribute("aria-pressed", "false");
+      });
+      const sug = document.getElementById("descriptionSuggestions");
+      if (sug) {
+        sug.innerHTML = "";
+        sug.classList.add("d-none");
+      }
+      if (photoPreviewBox) photoPreviewBox.classList.add("d-none");
+      if (photoPreviewImg) photoPreviewImg.src = "";
+      showError("");
+      if (confirmationSection) confirmationSection.classList.add("d-none");
+      if (formSection) formSection.classList.remove("d-none");
+    });
+  }
+
+  if (copyTicketBtn) {
+    copyTicketBtn.addEventListener("click", async () => {
+      if (!lastSubmittedReport) return;
+      const summary = [
+        `UnitTrack Ticket ${lastSubmittedReport.reportId}`,
+        `Unit: ${lastSubmittedReport.unit}`,
+        `Category: ${lastSubmittedReport.category}`,
+        `Urgency: ${lastSubmittedReport.urgency}`,
+        `Details: ${lastSubmittedReport.description}`,
+      ].join("\n");
+      try {
+        await navigator.clipboard.writeText(summary);
+        copyTicketBtn.textContent = "Copied";
+        setTimeout(() => {
+          copyTicketBtn.innerHTML =
+            '<i class="bi bi-clipboard me-1"></i> Copy Ticket Summary';
+        }, 1800);
+      } catch {
+        // Clipboard unavailable
+      }
+    });
+  }
+
+  const mobileTabReport = document.getElementById("mobileTabReport");
+  const mobileTabReports = document.getElementById("mobileTabReports");
+
+  if (mobileTabReport) {
+    mobileTabReport.addEventListener("click", () => {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      mobileTabReport.classList.add("active");
+      if (mobileTabReports) mobileTabReports.classList.remove("active");
+    });
+  }
+
+  if (reportsModalEl) {
+    reportsModalEl.addEventListener("show.bs.modal", () => {
+      if (mobileTabReports) mobileTabReports.classList.add("active");
+      if (mobileTabReport) mobileTabReport.classList.remove("active");
+      loadTenantReportsModal();
+    });
+    reportsModalEl.addEventListener("hidden.bs.modal", () => {
+      if (mobileTabReport) mobileTabReport.classList.add("active");
+      if (mobileTabReports) mobileTabReports.classList.remove("active");
+    });
+  }
 };

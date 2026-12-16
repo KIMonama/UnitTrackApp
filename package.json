@@ -13,10 +13,13 @@
   "license": "ISC",
   "author": "Isaac Monama",
   "type": "module",
-  "main": "server.js",
+  "main": "backend/server.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "dev": "nodemon /Users/keamogetswemonama/Desktop/UnitTrackApp/backend/server.js"
+    "dev": "nodemon backend/server.js",
+    "start": "node backend/server.js",
+    "build": "echo 'No build step required'",
+    "lint": "echo 'No lint step required'"
   },
   "dependencies": {
     "cors": "^2.8.5",
